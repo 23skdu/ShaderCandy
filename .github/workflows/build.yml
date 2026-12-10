@@ -1,321 +1,214 @@
 name: Build and Test
-
 on:
-  push:
-    branches: [ main, develop ]
-  pull_request:
-    branches: [ main ]
-  release:
-    types: [ created ]
-
+  workflow_dispatch: null
 jobs:
-  # Linux Build
   build-linux:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        compiler: [gcc, clang]
-        build_type: [Release, Debug]
-    
+        compiler:
+        - gcc
+        - clang
+        build_type:
+        - Release
+        - Debug
     steps:
     - uses: actions/checkout@v7
-    
     - name: Install dependencies
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y \
-          build-essential \
-          cmake \
-          ninja-build \
-          libgl1-mesa-dev \
-          libglx-dev \
-          libx11-dev \
-          libxss-dev \
-          libxxf86vm-dev \
-          libxi-dev \
-          libxrandr-dev \
-          mesa-common-dev
-    
+      run: "sudo apt-get update\nsudo apt-get install -y \\\n  build-essential \\\n  cmake \\\n  ninja-build \\\n  libgl1-mesa-dev \\\n  libglx-dev \\\n  libx11-dev \\\n  libxss-dev \\\n  libxxf86vm-dev \\\n  libxi-dev \\\n  libxrandr-dev \\\n  mesa-common-dev\n"
     - name: Configure CMake
-      run: |
-        mkdir build
-        cd build
-        if [ "${{ matrix.compiler }}" = "clang" ]; then
-          export CC=clang
-          export CXX=clang++
-        fi
-        cmake .. -GNinja \
-          -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
-          -DBUILD_TESTS=ON \
-          -DBUILD_OPENGL=ON \
-          -DBUILD_METAL=OFF
-    
+      run: "mkdir build\ncd build\nif [ \"${{ matrix.compiler }}\" = \"clang\" ]; then\n  export CC=clang\n  export CXX=clang++\nfi\ncmake .. -GNinja \\\n  -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \\\n  -DBUILD_TESTS=ON \\\n  -DBUILD_OPENGL=ON \\\n  -DBUILD_METAL=OFF\n"
     - name: Build
-      run: |
-        cd build
+      run: 'cd build
+
         ninja -j$(nproc)
-    
+
+        '
     - name: Run Tests
-      run: |
-        cd build
-        if ! ./shadercandy-test; then
-          echo "Tests failed!"
-          exit 1
-        fi
-    
+      run: "cd build\nif ! ./shadercandy-test; then\n  echo \"Tests failed!\"\n  exit 1\nfi\n"
     - name: Package
       if: matrix.build_type == 'Release' && matrix.compiler == 'gcc'
-      run: |
-        cd build
+      run: 'cd build
+
         ninja package || true
+
         tar czf shadercandy-linux.tar.gz shadercandy-screensaver shadercandy-test shadercandy-bench ../shaders/
-    
+
+        '
     - name: Upload artifacts
       if: matrix.build_type == 'Release' && matrix.compiler == 'gcc'
       uses: actions/upload-artifact@v7
       with:
         name: shadercandy-linux
         path: build/shadercandy-linux.tar.gz
-
-  # macOS Build (Apple Silicon / arm64)
   build-macos:
     runs-on: macos-15
     strategy:
       matrix:
-        build_type: [Release, Debug]
-    
+        build_type:
+        - Release
+        - Debug
     steps:
     - uses: actions/checkout@v7
-    
     - name: Install dependencies
-      run: |
-        brew install cmake ninja
-    
+      run: 'brew install cmake ninja
+
+        '
     - name: Configure CMake (Xcode)
-      run: |
-        mkdir build
-        cd build
-        cmake .. -G Xcode \
-          -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
-          -DCMAKE_OSX_ARCHITECTURES=arm64 \
-          -DBUILD_METAL=ON \
-          -DBUILD_OPENGL=OFF \
-          -DBUILD_SCREENSAVER_MACOS=ON \
-          -DBUILD_TESTS=ON
-    
+      run: "mkdir build\ncd build\ncmake .. -G Xcode \\\n  -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \\\n  -DCMAKE_OSX_ARCHITECTURES=arm64 \\\n  -DBUILD_METAL=ON \\\n  -DBUILD_OPENGL=OFF \\\n  -DBUILD_SCREENSAVER_MACOS=ON \\\n  -DBUILD_TESTS=ON\n"
     - name: Build
-      run: |
-        cd build
-        xcodebuild -project ShaderCandy.xcodeproj \
-                   -scheme ShaderCandy \
-                   -configuration ${{ matrix.build_type }} \
-                   -derivedDataPath ./DerivedData
-    
+      run: "cd build\nxcodebuild -project ShaderCandy.xcodeproj \\\n           -scheme ShaderCandy \\\n           -configuration ${{ matrix.build_type }} \\\n           -derivedDataPath ./DerivedData\n"
     - name: Validate Metal shaders
       if: matrix.build_type == 'Release'
-      run: |
-        make validate-metal
+      run: 'make validate-metal
 
+        '
     - name: Package
       if: matrix.build_type == 'Release'
-      run: |
-        cd build
+      run: 'cd build
+
         zip -r shadercandy-macos-arm64.zip DerivedData/Build/Products/Release/ShaderCandy.saver
-    
+
+        '
     - name: Upload artifacts
       if: matrix.build_type == 'Release'
       uses: actions/upload-artifact@v7
       with:
         name: shadercandy-macos-arm64
         path: build/shadercandy-macos-arm64.zip
-
-  # Shader Validation (GLSL)
   validate-shaders:
     runs-on: ubuntu-latest
-    
     steps:
     - uses: actions/checkout@v7
-    
     - name: Install shader compilers
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y glslc shaderc spirv-tools
-    
-    - name: Validate GLSL shaders
-      run: |
-        GLSC=glslc ./tests/validate_shaders.sh
+      run: 'sudo apt-get update
 
-  # Metal Shader Validation (macOS)
+        sudo apt-get install -y glslc shaderc spirv-tools
+
+        '
+    - name: Validate GLSL shaders
+      run: 'GLSC=glslc ./tests/validate_shaders.sh
+
+        '
   validate-metal:
     runs-on: macos-15
-    
     steps:
     - uses: actions/checkout@v7
-    
     - name: Install dependencies
       run: brew install cmake
-    
     - name: Validate Metal shaders
       run: make validate-metal
-
-  # macOS DMG (Apple Silicon / arm64)
   build-macos-dmg:
     runs-on: macos-15
     steps:
     - uses: actions/checkout@v7
-
     - name: Install dependencies
-      run: |
-        brew install cmake ninja xcodegen
+      run: 'brew install cmake ninja xcodegen
 
+        '
     - name: Build DMG
       env:
         CMAKE_OSX_ARCHITECTURES: arm64
-      run: |
-        chmod +x osx/build_dmg.sh
+      run: 'chmod +x osx/build_dmg.sh
+
         ./osx/build_dmg.sh
 
+        '
     - name: Upload DMG artifact
       uses: actions/upload-artifact@v7
       with:
         name: shadercandy-macos-arm64-dmg
         path: osx/dmg/*.dmg
-
-  # Code Quality
   code-quality:
     runs-on: ubuntu-latest
-    
     steps:
     - uses: actions/checkout@v7
-    
     - name: Install tools
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y clang-format cppcheck
-    
-    - name: Check formatting
-      run: |
-        find src tests -name "*.cpp" -o -name "*.h" | \
-          xargs clang-format --dry-run --Werror || \
-          (echo "Code formatting issues found. Run: find src tests -name '*.cpp' -o -name '*.h' | xargs clang-format -i" && exit 1)
-    
-    - name: Static analysis
-      run: |
-        cppcheck --enable=all --error-exitcode=1 \
-          --suppress=missingIncludeSystem \
-          --suppress=unusedFunction \
-          src/core/ || true
+      run: 'sudo apt-get update
 
-  # Performance Benchmark
+        sudo apt-get install -y clang-format cppcheck
+
+        '
+    - name: Check formatting
+      run: "find src tests -name \"*.cpp\" -o -name \"*.h\" | \\\n  xargs clang-format --dry-run --Werror || \\\n  (echo \"Code formatting issues found. Run: find src tests -name '*.cpp' -o -name '*.h' | xargs clang-format -i\" && exit 1)\n"
+    - name: Static analysis
+      run: "cppcheck --enable=all --error-exitcode=1 \\\n  --suppress=missingIncludeSystem \\\n  --suppress=unusedFunction \\\n  src/core/ || true\n"
   benchmark:
     runs-on: ubuntu-latest
     needs: build-linux
-    
     steps:
     - uses: actions/checkout@v7
-    
     - name: Download build artifacts
       uses: actions/download-artifact@v8
       with:
         name: shadercandy-linux
-    
     - name: Setup virtual display
-      run: |
-        sudo apt-get install -y xvfb
+      run: 'sudo apt-get install -y xvfb
+
         Xvfb :99 -screen 0 1920x1080x24 &
+
         export DISPLAY=:99
-    
+
+        '
     - name: Run performance benchmarks
-      run: |
-        set -o pipefail
+      run: 'set -o pipefail
+
         export DISPLAY=:99
+
         tar xzf shadercandy-linux.tar.gz
+
         # Run the real benchmark binary (not the removed --benchmark flag)
+
         ./tests/run_benchmarks.sh -dir ./shaders -frames 60 2>&1 | tee benchmark_results.txt
-    
+
+        '
     - name: Upload benchmark results
       uses: actions/upload-artifact@v7
       with:
         name: benchmark-results
         path: benchmark_results.txt
-
-  # Release
   release:
-    needs: [build-linux, build-macos, validate-shaders, validate-metal]
+    needs:
+    - build-linux
+    - build-macos
+    - validate-shaders
+    - validate-metal
     runs-on: ubuntu-latest
     if: github.event_name == 'release'
-    
     steps:
     - uses: actions/checkout@v7
-    
     - name: Download all artifacts
       uses: actions/download-artifact@v8
-    
     - name: Create Release Assets
-      run: |
-        mv shadercandy-linux/shadercandy-linux.tar.gz ShaderCandy-Linux.tar.gz
-        if [ -d shadercandy-macos-arm64 ]; then
-          mv shadercandy-macos-arm64/shadercandy-macos-arm64.zip ShaderCandy-macOS-arm64.zip
-        fi
-        if [ -d shadercandy-macos-arm64-dmg ]; then
-          mv shadercandy-macos-arm64-dmg/*.dmg ShaderCandy-macOS-arm64.dmg
-        fi
-    
+      run: "mv shadercandy-linux/shadercandy-linux.tar.gz ShaderCandy-Linux.tar.gz\nif [ -d shadercandy-macos-arm64 ]; then\n  mv shadercandy-macos-arm64/shadercandy-macos-arm64.zip ShaderCandy-macOS-arm64.zip\nfi\nif [ -d shadercandy-macos-arm64-dmg ]; then\n  mv shadercandy-macos-arm64-dmg/*.dmg ShaderCandy-macOS-arm64.dmg\nfi\n"
     - name: Upload Release Assets
       uses: softprops/action-gh-release@v3
       with:
-        files: |
-          ShaderCandy-Linux.tar.gz
+        files: 'ShaderCandy-Linux.tar.gz
+
           ShaderCandy-macOS-arm64.zip
+
           ShaderCandy-macOS-arm64.dmg
+
+          '
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  # Documentation
   documentation:
     runs-on: ubuntu-latest
-    
     steps:
     - uses: actions/checkout@v7
-    
     - name: Check documentation
-      run: |
-        # Verify all documentation files exist
-        test -f README.md
-        test -f docs/ShaderCandyMasterPlan.md
-        test -f docs/HdrImplementation.md
-        
-        # Check for broken links (basic)
-        grep -r "\[.*\](.*)" docs/ README.md --include="*.md" | \
-          grep -v "http" | \
-          while read line; do
-            link=$(echo "$line" | grep -oP '(?<=\]\()[^)]+')
-            if [ ! -f "$link" ] && [ ! -d "$link" ]; then
-              echo "Warning: Potential broken link: $link"
-            fi
-          done || true
-    
+      run: "# Verify all documentation files exist\ntest -f README.md\ntest -f docs/ShaderCandyMasterPlan.md\ntest -f docs/HdrImplementation.md\n\n# Check for broken links (basic)\ngrep -r \"\\[.*\\](.*)\" docs/ README.md --include=\"*.md\" | \\\n  grep -v \"http\" | \\\n  while read line; do\n    link=$(echo \"$line\" | grep -oP '(?<=\\]\\()[^)]+')\n    if [ ! -f \"$link\" ] && [ ! -d \"$link\" ]; then\n      echo \"Warning: Potential broken link: $link\"\n    fi\n  done || true\n"
     - name: Generate shader catalog
-      run: |
-        echo "# Shader Catalog" > SHADER_CATALOG.md
-        echo "" >> SHADER_CATALOG.md
-        echo "## Available Shaders" >> SHADER_CATALOG.md
-        echo "" >> SHADER_CATALOG.md
-        
-        for shader in shaders/effects/*.frag; do
-          name=$(basename "$shader" .frag)
-          echo "### $name" >> SHADER_CATALOG.md
-          echo "" >> SHADER_CATALOG.md
-          # Extract first comment block as description
-          head -20 "$shader" | grep "//" | sed 's/^\/\//-/' >> SHADER_CATALOG.md
-          echo "" >> SHADER_CATALOG.md
-        done
-    
+      run: "echo \"# Shader Catalog\" > SHADER_CATALOG.md\necho \"\" >> SHADER_CATALOG.md\necho \"## Available Shaders\" >> SHADER_CATALOG.md\necho \"\" >> SHADER_CATALOG.md\n\nfor shader in shaders/effects/*.frag; do\n  name=$(basename \"$shader\" .frag)\n  echo \"### $name\" >> SHADER_CATALOG.md\n  echo \"\" >> SHADER_CATALOG.md\n  # Extract first comment block as description\n  head -20 \"$shader\" | grep \"//\" | sed 's/^\\/\\//-/' >> SHADER_CATALOG.md\n  echo \"\" >> SHADER_CATALOG.md\ndone\n"
     - name: Upload documentation artifact
       uses: actions/upload-artifact@v7
       with:
         name: documentation
-        path: |
-          README.md
+        path: 'README.md
+
           docs/
+
           SHADER_CATALOG.md
+
+          '
