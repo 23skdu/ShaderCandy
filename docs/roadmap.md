@@ -1,5 +1,8 @@
 # ShaderCandy roadmap: P0 priorities, stabilization, and optimization
 
+This project is released under the [Unlicense](https://unlicense.org).
+
+
 This is the single consolidated engineering roadmap for ShaderCandy. It merges
 the former `docs/nextsteps.md` (Parts 1-3) with a new deep-analysis pass and
 adds a **Part 0 - P0 priorities** section that must be addressed before further
